@@ -1,5 +1,3 @@
-
-
 <!doctype html><html lang="es"><head><meta charset="utf-8"><title>Bloquelandia</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -1318,17 +1316,21 @@ function updChunks(){
  Q.sort((a,b)=>b[0]-a[0]);
  for(const k of Object.keys(M)){const i=(k/NZ)|0,j=k%NZ;if((i-pcx)*(i-pcx)+(j-pcz)*(j-pcz)>(RAD+1)*(RAD+1))unload(k)}}
 function pump(ms){const t=performance.now();
- for(const k of RQ){RQ.delete(k);if(k in M){build((k/NZ)|0,k%NZ);break}}while(Q.length&&performance.now()-t<ms){const q=Q.pop();if(!((q[1]*NZ+q[2]) in M))build(q[1],q[2])}}
+ /* Las reconstrucciones provocadas por cambios de bloques se hacen por turnos,
+    nunca dentro del evento de romper/recibir un bloque. */
+ while(RQ.size&&performance.now()-t<ms){const k=RQ.values().next().value;RQ.delete(k);if(k in M)build((k/NZ)|0,k%NZ)}
+ while(Q.length&&performance.now()-t<ms){const q=Q.pop();if(!((q[1]*NZ+q[2]) in M))build(q[1],q[2])}}
 function resetW(){for(const k of Object.keys(M))unload(k);RQ.clear();LS.clear();for(const [k,v] of ED)if(emit(v))LS.add(k);for(const k of GLOW)if(emit(B[k]))LS.add(k);Q=[];lcx=-99;updChunks();pump(150)}
 function dirty(x,z){const cx=x/CS|0,cz=z/CS|0;
  /* si hay luz cerca, también se actualizan poco a poco los trozos vecinos */
  let near=lightDirty;lightDirty=false;
  if(!near)for(const k of LS.near(x-15,z-15,x+15,z+15)){if(Math.abs(k%W-x)<15&&Math.abs((((k%(W*D))/W)|0)-z)<15){near=true;break}}
  if(near)for(let i=Math.max(0,(x-14)/CS|0);i<=Math.min(NX-1,(x+14)/CS|0);i++)for(let j=Math.max(0,(z-14)/CS|0);j<=Math.min(NZ-1,(z+14)/CS|0);j++)if(i!==cx||j!==cz)RQ.add(i*NZ+j);
- build(cx,cz);
+ /* Encolar el trozo afectado y sus bordes evita congelar el juego al minar. */
+ RQ.add(cx*NZ+cz);
  const lx=x%CS,lz=z%CS;
- if(lx===0&&cx>0)build(cx-1,cz);if(lx===CS-1&&cx<NX-1)build(cx+1,cz);
- if(lz===0&&cz>0)build(cx,cz-1);if(lz===CS-1&&cz<NZ-1)build(cx,cz+1)}
+ if(lx===0&&cx>0)RQ.add((cx-1)*NZ+cz);if(lx===CS-1&&cx<NX-1)RQ.add((cx+1)*NZ+cz);
+ if(lz===0&&cz>0)RQ.add(cx*NZ+cz-1);if(lz===CS-1&&cz<NZ-1)RQ.add(cx*NZ+cz+1)}
 /* grietas sobre el bloque: 10 etapas en pixel art, cada una agrega líneas a la anterior */
 const CRK=(()=>{const px=[],seen=new Set(),tips=[];let k=0;const rnd=()=>hsh(++k,k*7,23);
  const dot=(x,y)=>{const key=y*16+x;if(x>=0&&y>=0&&x<16&&y<16&&!seen.has(key)){seen.add(key);px.push([x,y])}};
@@ -1951,7 +1953,7 @@ for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('dp').addEv
 $('dp').addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('blur',()=>{padReset();bowRelease()});addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')bowRelease()});
 const keys={},look={id:null,x:0,y:0,t:0,m:0,hold:false};let jumpH=false;
-function lock(){if(!touch&&cv.requestPointerLock)cv.requestPointerLock()}
+function lock(){if(!touch&&cv.requestPointerLock){try{cv.focus();const r=cv.requestPointerLock();if(r&&typeof r.catch==='function')r.catch(()=>{if(started&&!panelOpen){$('start').hidden=false;$('go').textContent='Seguir jugando';$('qx').hidden=false}})}catch(e){if(started&&!panelOpen){$('start').hidden=false;$('go').textContent='Seguir jugando';$('qx').hidden=false}}}}
 const locked=()=>document.pointerLockElement===cv;
 function turn(dx,dy){pl.yaw-=dx;pl.pitch=Math.max(-1.55,Math.min(1.55,pl.pitch-dy))}
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -1996,6 +1998,7 @@ addEventListener('wheel',e=>{if(view)return;sel=(sel+(e.deltaY>0?1:8))%9;hb()});
 $('jb').addEventListener('pointerdown',e=>{jumpH=true;e.preventDefault()});
 $('jb').addEventListener('pointerup',()=>jumpH=false);$('jb').addEventListener('pointercancel',()=>jumpH=false);
 document.addEventListener('pointerlockchange',()=>{if(!locked()&&started&&!panelOpen&&!touch){brk=false;$('start').hidden=false;$('go').textContent='Seguir jugando';$('qx').hidden=false}});
+document.addEventListener('pointerlockerror',()=>{if(started&&!panelOpen&&!touch){brk=false;$('start').hidden=false;$('go').textContent='Seguir jugando';$('qx').hidden=false;toast('La cámara necesita permiso. Pulsa Seguir jugando para volver a capturar el puntero.')}});
 /* crafteo */
 const can=c=>gameMode==='creative'||Object.entries(c).every(([k,v])=>cnt(+k,exactR(c))>=v);
 let cat=0,pickR=0,nwT=0,tableOk=false;
