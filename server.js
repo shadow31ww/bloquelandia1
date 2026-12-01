@@ -9,7 +9,7 @@ const server = http.createServer((req,res)=>{
   if(req.url === '/' || req.url === '/index.html'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});return fs.createReadStream(path.join(__dirname,'index.html')).pipe(res);}
   res.writeHead(404,{'content-type':'text/plain'});res.end('Not found');
 });
-const wss = new WebSocketServer({server, maxPayload: 12 * 1024 * 1024});
+const wss = new WebSocketServer({server, maxPayload: 32 * 1024 * 1024});
 const rooms = new Map();
 const code = () => crypto.randomBytes(4).toString('hex').slice(0,6).toUpperCase();
 const send = (ws,obj)=>{if(ws.readyState===1)ws.send(JSON.stringify(obj));};
@@ -42,6 +42,21 @@ wss.on('connection',ws=>{
     }
     if(m.t==='pos'&&Array.isArray(m.p)&&m.p.length>=4&&m.p.slice(0,4).every(Number.isFinite)){
       const target=ws===r.host?r.guest:r.host;if(target)send(target,{t:'pos',p:m.p.slice(0,4)});return;
+    }
+    if(m.t==='entities'&&ws===r.host&&m.data&&typeof m.data==='object'){
+      if(r.guest)send(r.guest,{t:'entities',data:m.data});return;
+    }
+    if(m.t==='entity-hit'&&ws===r.guest&&['animal','mob'].includes(m.kind)&&Number.isInteger(m.id)){
+      send(r.host,{t:'entity-hit',kind:m.kind,id:m.id,dmg:Number(m.dmg)||1,fx:Number(m.fx)||0,fz:Number(m.fz)||0,kb:Number(m.kb)||0});return;
+    }
+    if(m.t==='drop-create'&&ws===r.guest&&Array.isArray(m.d)&&m.d.length>=9){send(r.host,{t:'drop-create',d:m.d});return;}
+    if(m.t==='pickup-request'&&ws===r.guest&&Number.isInteger(m.id)){send(r.host,{t:'pickup-request',id:m.id});return;}
+    if(m.t==='pickup'&&ws===r.host&&Number.isInteger(m.id)){if(r.guest)send(r.guest,{t:'pickup',id:m.id,item:m.item,n:m.n,dm:m.dm});return;}
+    if(m.t==='chest'&&Number.isInteger(m.k)&&m.k>=0&&m.k<30000000&&(m.c===null||Array.isArray(m.c))){
+      const target=ws===r.host?r.guest:r.host;if(target)send(target,{t:'chest',k:m.k,c:m.c});return;
+    }
+    if(m.t==='furnace'&&Number.isInteger(m.k)&&m.k>=0&&m.k<30000000&&(m.f===null||(typeof m.f==='object'&&m.f!==null))){
+      const target=ws===r.host?r.guest:r.host;if(target)send(target,{t:'furnace',k:m.k,f:m.f});return;
     }
   });
   ws.on('close',()=>leave(ws));ws.on('error',()=>leave(ws));
