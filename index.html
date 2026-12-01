@@ -1,3 +1,5 @@
+
+
 <!doctype html><html lang="es"><head><meta charset="utf-8"><title>Bloquelandia</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -1344,6 +1346,7 @@ function showCrack(f){crB.visible=f>0&&!!tgt;if(!crB.visible)return;
  crM.map=CRK[Math.min(9,f*10|0)];fitBox(crB,tgt)}
 /* objetos soltados: caen, quedan un momento en el suelo y vuelan hacia el jugador */
 const DR=[],DGC={},DS=.28,dsm=new THREE.MeshBasicMaterial({vertexColors:true});
+let entitySeq=0;
 function dropGeo(id){
  if(DGC[id])return DGC[id];
  if(isItem(id)){const g=toolGeo(id);g.scale(.5,.5,.5);return DGC[id]=g}
@@ -1351,7 +1354,7 @@ function dropGeo(id){
 let muteDrops=false;
 function spawnDrop(id,x,y,z,age,n,dm,life){if(muteDrops)return;
  const m=new THREE.Mesh(dropGeo(id),isItem(id)?dsm:mat);scene.add(m);m.position.set(x,y,z);
- DR.push({id,x,y,z,vx:(Math.random()-.5)*1.6,vy:2.8,vz:(Math.random()-.5)*1.6,t:age||0,n:n||1,dm:dm||0,life:life||300,m,fly:0})}
+ const d={uid:++entitySeq,id,x,y,z,vx:(Math.random()-.5)*1.6,vy:2.8,vz:(Math.random()-.5)*1.6,t:age||0,n:n||1,dm:dm||0,life:life||300,m,fly:0};DR.push(d);if(mpRole==='guest'&&!mpApplying)mpSend({t:'drop-create',d:[d.uid,d.id,d.x,d.y,d.z,d.t,d.n,d.dm,d.life]})}
 function delDrop(i){scene.remove(DR[i].m);DR.splice(i,1)}
 function clearDrops(){while(DR.length)delDrop(0)}
 const fits=id=>S.some(s=>!s||(s[0]===id&&s[1]<mx(id)));
@@ -1478,10 +1481,10 @@ function renderI(){
  h+='</div><p class="hbl">Barra rápida</p><div class="ig">';for(let i=0;i<9;i++)h+=cell(i,1);
  $('ig').innerHTML=h+'</div>';
  const p=S[pick];$('ih').textContent=fu?'Arena → Vidrio · Madera → Carbón':ch?'Toca un objeto para pasarlo entre el cofre y tu inventario.':p?`${nm(p[0])} ×${p[1]} · toca otra casilla para moverlo o juntarlo`:'Toca un objeto y luego otra casilla para moverlo o juntarlo.'}
-for(const id of ['fin','fout','ffuel'])$(id).onclick=e=>{const b=e.target.closest('button');if(!b||view!==4)return;const f=FN.get(furnK),i=+b.dataset.i;if(!f.s[i])return;move(f.s,i,S,0,36);if(i===0)f.t=0;if(i===2)f.burn=0;hb()};
-$('cg').onclick=e=>{const b=e.target.closest('button');if(!b||view!==3)return;move(CH.get(chestK),+b.dataset.i,S,0,36);hb()};
+for(const id of ['fin','fout','ffuel'])$(id).onclick=e=>{const b=e.target.closest('button');if(!b||view!==4)return;const f=FN.get(furnK),i=+b.dataset.i;if(!f.s[i])return;move(f.s,i,S,0,36);if(i===0)f.t=0;if(i===2)f.burn=0;mpSyncFurnace(furnK);hb()};
+$('cg').onclick=e=>{const b=e.target.closest('button');if(!b||view!==3)return;move(CH.get(chestK),+b.dataset.i,S,0,36);mpSyncChest(chestK);hb()};
 $('ig').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
- if(view===3){move(S,i,CH.get(chestK),0,27);hb();return}
+ if(view===3){move(S,i,CH.get(chestK),0,27);mpSyncChest(chestK);hb();return}
  if(view===4){toFurnace(i);hb();return}
  if(pick<0){if(S[i]){pick=i;renderI()}return}
  if(pick===i){pick=-1;renderI();return}
@@ -1902,7 +1905,7 @@ function campBreak(x,y,z){const k=ix(x,y,z),a=CF.get(k);if(!a)return;CF.delete(k
 function clearCamp(){for(const a of CF.values())for(const c of a)if(c)scene.remove(c.m);CF.clear()}
 /* cofres: 27 casillas cada uno */
 const CH=new Map();let chestK=-1;
-function openChest(x,y,z){chestK=ix(x,y,z);if(!CH.has(chestK))CH.set(chestK,Array(27).fill(null));show(3)}
+function openChest(x,y,z){chestK=ix(x,y,z);if(!CH.has(chestK)){CH.set(chestK,Array(27).fill(null));if(typeof mpSyncChest==='function')mpSyncChest(chestK)}show(3)}
 /* mueve una pila de una lista a las casillas [a,b) de otra */
 function move(from,i,to,a,b){const st=from[i];if(!st)return;const m=mx(st[0]);
  for(let j=a;j<b&&st[1]>0;j++){const o=to[j];if(o&&o[0]===st[0]&&o[1]<m){const n=Math.min(st[1],m-o[1]);o[1]+=n;st[1]-=n}}
@@ -2730,7 +2733,7 @@ function cowModel(){
  return {g,head,legs,mats}}
 /* tipo: 0 oveja, 1 cerdo, 2 vaca */
 function addSheep(x,y,z,hp,kind){const cow=kind===2,pig=!cow&&!!kind,m=cow?cowModel():pig?pigModel():shModel();scene.add(m.g);m.g.position.set(x,y,z);
- SHP.push({pig,cow,x,y,z,vy:0,a:Math.random()*6.283,hp:hp||20,walk:0,idle:1+Math.random()*3,graze:0,flee:0,hurt:0,die:0,ph:Math.random()*6,ground:false,kx:0,kz:0,m})}
+ SHP.push({uid:++entitySeq,pig,cow,x,y,z,vy:0,a:Math.random()*6.283,hp:hp||20,walk:0,idle:1+Math.random()*3,graze:0,flee:0,hurt:0,die:0,ph:Math.random()*6,ground:false,kx:0,kz:0,m})}
 function delSheep(i){const o=SHP[i];scene.remove(o.m.g);for(const [m] of o.m.mats)m.dispose();SHP.splice(i,1)}
 function clearSheep(){clearArr();while(SHP.length)delSheep(0);shTimer=0;shFresh=true;pgFresh=true;cwFresh=true}
 /* aparecen en grupos sobre la hierba, a cielo abierto */
@@ -2885,7 +2888,7 @@ function arrowStep(dt){arrowMat.color.copy(mat.color);for(let i=ARR.length-1;i>=
   if(gone||(a.age>12&&!a.stuck)){scene.remove(a.g);ARR.splice(i,1);continue}
   a.g.position.copy(a.p);if(!a.stuck)a.g.quaternion.setFromUnitVectors(AXV,a.v.clone().normalize())}}
 function clearArr(){while(ARR.length)scene.remove(ARR.pop().g)}
-function hurtSheep(o,dmg,fx,fz,kb){o.hp-=dmg;o.hurt=.28;o.flee=4;o.walk=0;o.idle=1;
+function hurtSheep(o,dmg,fx,fz,kb){if(mpRole==='guest'&&o.uid)mpSend({t:'entity-hit',kind:'animal',id:o.uid,dmg,fx,fz,kb});o.hp-=dmg;o.hurt=.28;o.flee=4;o.walk=0;o.idle=1;
  const dx=o.x-fx,dz=o.z-fz,l=Math.hypot(dx,dz)||1;o.a=Math.atan2(dx,dz)+(Math.random()-.5)*.8;o.kx=dx/l*kb;o.kz=dz/l*kb;if(o.ground){o.vy=4.5;o.ground=false}
  baa(o,.14);if(o.hp<=0)o.die=.001}
 /* golpe de espada como en Minecraft: se levanta, tajo rápido de arriba-derecha a abajo-izquierda y vuelve; deja un destello de barrido */
@@ -3000,7 +3003,7 @@ function spiderModel(){
 }
 function makeMob(type,x,y,z,hp,a){
  const model=type==='spider'?spiderModel():type==='skeleton'?skeletonModel():zombieModel();scene.add(model.g);model.g.position.set(x,y,z);
- const o={type,x,y,z,hp:hp|| (type==='spider'?16:20),a:Number.isFinite(a)?a:Math.random()*Math.PI*2,
+ const o={uid:++entitySeq,type,x,y,z,hp:hp|| (type==='spider'?16:20),a:Number.isFinite(a)?a:Math.random()*Math.PI*2,
   vx:0,vy:0,vz:0,kx:0,kz:0,ground:false,ph:Math.random()*6,attackCd:.5+Math.random(),attack:0,hurt:0,die:0,burn:false,coverT:0,isCovered:false,model};
  MOBS.push(o);return o}
 function removeMob(i){const o=MOBS[i];scene.remove(o.model.g);for(const m of o.model.materials)m.dispose();for(const p of o.model.fire.children){p.geometry.dispose();p.material.dispose()}MOBS.splice(i,1)}
@@ -3045,7 +3048,7 @@ function aimMob(){
   for(let a=0;a<3;a++){if(!d[a]){if(e[a]<lo[a]||e[a]>hi[a])t0=1e9;continue}let u=(lo[a]-e[a])/d[a],v=(hi[a]-e[a])/d[a];if(u>v){const q=u;u=v;v=q}t0=Math.max(t0,u);t1=Math.min(t1,v)}
   if(t0<=t1&&t0<bt){let blocked=false;for(let t=.12;t<t0;t+=.12)if(isCube(get(Math.floor(e[0]+d[0]*t),Math.floor(e[1]+d[1]*t),Math.floor(e[2]+d[2]*t)))){blocked=true;break}if(!blocked){best=o;bt=t0}}}
  return best}
-function hurtMob(o,dmg,fx,fz,kb){o.hp-=dmg;o.hurt=.3;o.attack=0;const dx=o.x-fx,dz=o.z-fz,l=Math.hypot(dx,dz)||1;o.kx=dx/l*kb;o.kz=dz/l*kb;if(o.hp<=0)o.die=.001}
+function hurtMob(o,dmg,fx,fz,kb){if(mpRole==='guest'&&o.uid)mpSend({t:'entity-hit',kind:'mob',id:o.uid,dmg,fx,fz,kb});o.hp-=dmg;o.hurt=.3;o.attack=0;const dx=o.x-fx,dz=o.z-fz,l=Math.hypot(dx,dz)||1;o.kx=dx/l*kb;o.kz=dz/l*kb;if(o.hp<=0)o.die=.001}
 function hitMonster(){
  if(panelOpen)return false;const o=aimMob();if(!o)return false;if(mobHitT>0)return true;
  const it=held(),sw=isSword(it),ti=TOOL[it]?TIERS.indexOf(TOOL[it].t):-1;
@@ -3192,7 +3195,8 @@ function step(dt){
    prog+=dt*mul;showCrack(prog/d[2]);
    if(prog>=d[2]){breakB(tgt.x,tgt.y,tgt.z);if(TOOL[it]&&d[2]>.1)wear(isSword(it)?2:1);prog=0;lastK='';showCrack(0)}}
  }else{prog=0;lastK='';showCrack(0)}
- stepDrops(dt);treeTick(dt);cropTick(dt);sheepStep(dt);arrowStep(dt);mobStep(dt);vitalStep(dt);mudTick(dt);
+ if(mpRole!=='guest'){stepDrops(dt);sheepStep(dt);mobStep(dt)}
+ treeTick(dt);cropTick(dt);arrowStep(dt);vitalStep(dt);mudTick(dt);
 }
 function resize(){ren.setSize(innerWidth,innerHeight,false);if(typeof rt!=='undefined'&&(ST.cin||ST.gold))mkRT();cam.aspect=hcam.aspect=tcam.aspect=innerWidth/innerHeight;hcam.fov=innerWidth<innerHeight?85:60;cam.updateProjectionMatrix();hcam.updateProjectionMatrix();tcam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -3248,29 +3252,64 @@ function mpConnect(){return new Promise((resolve,reject)=>{
  mpSocket.onclose=()=>{if(mpRole){toast('Se perdió la conexión multijugador');mpCleanup(false)}};
  mpSocket.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}mpHandle(m)};
  })}
-function mpAvatar(){if(mpRemote){scene.remove(mpRemote);mpRemote.geometry.dispose();mpRemote.material.dispose()}mpRemote=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(.65,1.25,.38),new THREE.MeshStandardMaterial({color:0x46b9ff}));body.position.y=.9;mpRemote.add(body);const head=new THREE.Mesh(new THREE.BoxGeometry(.48,.48,.48),new THREE.MeshStandardMaterial({color:0xe8bd91}));head.position.y=1.78;mpRemote.add(head);scene.add(mpRemote)}
-function mpApplyBlock(k,v){if(k<0||k>=B.length)return;mpApplying=true;const x=k%W,z=((k/W)|0)%D,y=(k/(W*D))|0;setB(x,y,z,v);mpApplying=false;fdirty(k);resetW()}
+function mpAvatar(){
+ if(mpRemote){scene.remove(mpRemote);mpRemote.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()})}
+ mpRemote=new THREE.Group();mpRemote.userData.target=new THREE.Vector3();
+ const mat=(color)=>new THREE.MeshBasicMaterial({color});
+ const add=(geo,color,x,y,z)=>{const q=new THREE.Mesh(geo,mat(color));q.position.set(x,y,z);mpRemote.add(q);return q};
+ add(new THREE.BoxGeometry(.62,1.05,.34),0x168cff,0,.88,0);
+ add(new THREE.BoxGeometry(.48,.48,.48),0xffd1a1,0,1.67,0);
+ add(new THREE.BoxGeometry(.18,.68,.2),0x1b5da8,-.39,.91,0);
+ add(new THREE.BoxGeometry(.18,.68,.2),0x1b5da8,.39,.91,0);
+ add(new THREE.BoxGeometry(.23,.72,.24),0x26364b,-.16,.28,0);
+ add(new THREE.BoxGeometry(.23,.72,.24),0x26364b,.16,.28,0);
+ scene.add(mpRemote);
+}
+
+function mpApplyBlock(k,v){if(k<0||k>=B.length)return;mpApplying=true;const x=k%W,z=((k/W)|0)%D,y=(k/(W*D))|0;setB(x,y,z,v);mpApplying=false;fdirty(k);dirty(x,z)}
+function mpEntitySnapshot(){
+ return {d:DR.slice(0,350).map(o=>[o.uid,o.id,o.x,o.y,o.z,o.t,o.n,o.dm,o.life,o.fly]),
+  a:SHP.filter(o=>!o.die).slice(0,90).map(o=>[o.uid,o.cow?2:o.pig?1:0,o.x,o.y,o.z,o.hp,o.a,o.ph]),
+  m:MOBS.filter(o=>!o.die).slice(0,14).map(o=>[o.uid,o.type,o.x,o.y,o.z,o.hp,o.a,o.ph,o.attackCd])};
+}
+function mpApplyEntities(data){
+ if(!data||mpRole!=='guest')return;
+ const sync=(arr,rows,key,create,update,remove)=>{const seen=new Set();for(const row of rows||[]){const id=row[0];if(!Number.isFinite(id))continue;seen.add(id);let o=arr.find(v=>v.uid===id);if(!o)o=create(row);if(o)update(o,row)}for(let i=arr.length-1;i>=0;i--)if(!seen.has(arr[i].uid))remove(i)};
+ sync(DR,data.d,(o)=>o.uid,(r)=>{mpApplying=true;spawnDrop(r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8]);mpApplying=false;const o=DR[DR.length-1];o.uid=r[0];return o},(o,r)=>{o.id=r[1];o.x=r[2];o.y=r[3];o.z=r[4];o.t=r[5];o.n=r[6];o.dm=r[7];o.life=r[8];o.fly=r[9]||0;o.vx=o.vy=o.vz=0;o.m.position.set(o.x,o.y,o.z);o.m.rotation.y=o.t*1.8},delDrop);
+ sync(SHP,data.a,(o)=>o.uid,(r)=>{addSheep(r[2],r[3],r[4],r[5],r[1]);const o=SHP[SHP.length-1];o.uid=r[0];return o},(o,r)=>{o.x=r[2];o.y=r[3];o.z=r[4];o.hp=r[5];o.a=r[6];o.ph=r[7];o.m.g.position.set(o.x,o.y,o.z);o.m.g.rotation.y=o.a},delSheep);
+ sync(MOBS,data.m,(o)=>o.uid,(r)=>{makeMob(r[1],r[2],r[3],r[4],r[5],r[6]);const o=MOBS[MOBS.length-1];o.uid=r[0];return o},(o,r)=>{o.x=r[2];o.y=r[3];o.z=r[4];o.hp=r[5];o.a=r[6];o.ph=r[7];o.attackCd=r[8];o.model.g.position.set(o.x,o.y,o.z);o.model.g.rotation.y=o.a},removeMob);
+}
 function mpHandle(m){
- if(m.t==='created'){mpCode=m.code;mpRole='host';mpReady=true;mpStatus('Sala creada. Código: '+m.code+' · Comparte el código y contraseña.');toast('Sala creada: '+m.code);mpSend({t:'world',world:{seed,sz:W,gv:GV,bio:spawnBio,mode:gameMode,day:dayT,ed:[...ED],pos:[pl.x,pl.y,pl.z,pl.yaw]}})}
- else if(m.t==='joined'){mpRole='guest';mpCode=m.code;$('multi').hidden=true;mpStatus('Conectado a la sala '+m.code);toast('¡Te uniste al mundo!');}
+ if(m.t==='created'){mpCode=m.code;mpRole='host';mpReady=true;mpStatus('Sala creada. Código: '+m.code+' · Comparte el código y contraseña.');toast('Sala creada: '+m.code);mpSend({t:'world',world:{seed,sz:W,gv:GV,bio:spawnBio,mode:gameMode,day:dayT,ed:[...ED],ch:[...CH],fn:[...FN],pos:[pl.x,pl.y,pl.z,pl.yaw]}})}
+ else if(m.t==='joined'){mpRole='guest';entitySeq=1000000000;mpCode=m.code;$('multi').hidden=true;mpStatus('Conectado a la sala '+m.code);toast('¡Te uniste al mundo!');}
  else if(m.t==='world'&&mpRole==='guest'){
    const w=m.world;if(!w)return;mpApplying=true;const id='mp'+Date.now();WL.push({id,name:'Mundo multijugador',seed:w.seed,sz:w.sz,gv:w.gv,mode:w.mode,bio:w.bio,c:Date.now(),p:Date.now()});saveList();
    // Entrar mediante el mismo generador del juego; después se aplican las modificaciones del anfitrión.
-   enterWorld(id);setTimeout(()=>{if(!started)return;mpApplying=true;for(let i=0;i<(w.ed||[]).length;i+=2){const k=w.ed[i],v=w.ed[i+1];if(k>=0&&k<B.length){B[k]=v;ED.set(k,v)}}dayT=w.day||dayT;resetW();mpApplying=false;mpReady=true;mpAvatar();mpSend({t:'pos',p:[pl.x,pl.y,pl.z,pl.yaw]});},2200);
+   enterWorld(id);setTimeout(()=>{if(!started)return;mpApplying=true;for(let i=0;i<(w.ed||[]).length;i+=2){const k=w.ed[i],v=w.ed[i+1];if(k>=0&&k<B.length){B[k]=v;ED.set(k,v)}}dayT=w.day||dayT;CH.clear();(w.ch||[]).forEach(([k,c])=>CH.set(k,c));FN.clear();(w.fn||[]).forEach(([k,f])=>FN.set(k,f));resetW();mpApplying=false;mpReady=true;mpAvatar();mpSend({t:'pos',p:[pl.x,pl.y,pl.z,pl.yaw]});},3000);
  }
+ else if(m.t==='entities'&&mpRole==='guest')mpApplyEntities(m.data);
+ else if(m.t==='pickup'&&mpRole==='guest'){const i=DR.findIndex(o=>o.uid===m.id);if(i>=0)delDrop(i);mpPickupPending.delete(m.id);if(add(m.item,m.n,m.dm))toast('No tienes espacio en el inventario');else{pop();toast('Objeto recogido')}}
+ else if(m.t==='drop-create'&&mpRole==='host'&&Array.isArray(m.d)&&m.d.length>=9){const a=m.d;if(!DR.some(q=>q.uid===a[0])&&Number.isInteger(a[1])){spawnDrop(a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8]);DR[DR.length-1].uid=a[0]}}
+ else if(m.t==='pickup-request'&&mpRole==='host'){const o=DR.find(q=>q.uid===m.id),t=mpRemote&&mpRemote.userData.target;if(o&&t&&Math.hypot(o.x-t.x,o.z-t.z)<2.2){const data={id:o.uid,item:o.id,n:o.n,dm:o.dm};const i=DR.indexOf(o);if(i>=0)delDrop(i);mpSend({t:'pickup',...data})}}
+ else if(m.t==='entity-hit'&&mpRole==='host'){if(m.kind==='animal'){const o=SHP.find(q=>q.uid===m.id);if(o&&Math.hypot(o.x-m.fx,o.z-m.fz)<6)hurtSheep(o,Math.max(1,Math.min(10,+m.dmg||1)),+m.fx,+m.fz,Math.max(0,Math.min(8,+m.kb||0)))}else if(m.kind==='mob'){const o=MOBS.find(q=>q.uid===m.id);if(o&&Math.hypot(o.x-m.fx,o.z-m.fz)<6)hurtMob(o,Math.max(1,Math.min(10,+m.dmg||1)),+m.fx,+m.fz,Math.max(0,Math.min(8,+m.kb||0)))}}
  else if(m.t==='block'&&mpRole==='guest')mpApplyBlock(m.k,m.v);
  else if(m.t==='block'&&mpRole==='host')mpApplyBlock(m.k,m.v);
- else if(m.t==='pos'){if(!mpRemote)mpAvatar();if(mpRemote&&m.p){mpRemote.position.set(m.p[0],m.p[1],m.p[2]);mpRemote.rotation.y=m.p[3]||0}}
+ else if(m.t==='chest'&&Number.isInteger(m.k)){if(m.c===null)CH.delete(m.k);else CH.set(m.k,m.c);if(view===3&&chestK===m.k)renderI()}
+ else if(m.t==='furnace'&&Number.isInteger(m.k)){if(m.f===null)FN.delete(m.k);else FN.set(m.k,m.f);if(view===4&&furnK===m.k)renderI()}
+ else if(m.t==='pos'){if(!mpRemote)mpAvatar();if(mpRemote&&m.p){mpRemote.userData.target.set(m.p[0],m.p[1],m.p[2]);mpRemote.rotation.y=m.p[3]||0}}
  else if(m.t==='error'){mpStatus(m.message||'No se pudo completar la operación');toast(m.message||'Error multijugador')}
  else if(m.t==='peer-left'){if(mpRemote){scene.remove(mpRemote);mpRemote=null}toast('El otro jugador salió de la sala')}
  else if(m.t==='host-left'){toast('El anfitrión se desconectó. La sala se cerró.');mpCleanup(true);exitMenu()}
 }
 async function mpCreate(){if(!selW){mpStatus('Primero selecciona o crea un mundo en tu lista.');return}const pass=$('mppass').value;if(pass.length<3){mpStatus('La contraseña debe tener al menos 3 caracteres.');return}try{mpStatus('Conectando con el servidor…');await mpConnect();$('multi').hidden=true;enterWorld(selW);mpRole='pending';setTimeout(()=>{mpSend({t:'create',password:pass});},1600)}catch(e){mpStatus(e.message)}}
 async function mpJoin(){const code=$('mpcode').value.trim().toUpperCase(),pass=$('mppass').value;if(!/^[A-Z0-9]{5,8}$/.test(code)||pass.length<1){mpStatus('Escribe un código válido y la contraseña.');return}try{mpStatus('Buscando sala…');await mpConnect();mpSend({t:'join',code,password:pass})}catch(e){mpStatus(e.message)}}
+function mpSyncChest(k){if(!mpApplying&&mpRole&&mpReady)mpSend({t:'chest',k,c:CH.has(k)?CH.get(k):null})}
+function mpSyncFurnace(k){if(!mpApplying&&mpRole&&mpReady)mpSend({t:'furnace',k,f:FN.has(k)?FN.get(k):null})}
 function mpCleanup(closeSocket=true){mpRole='';mpReady=false;mpCode='';if(mpRemote){scene.remove(mpRemote);mpRemote=null}if(closeSocket&&mpSocket){mpSocket.close();mpSocket=null}}
 $('multibtn').onclick=()=>{$('multi').hidden=false;mpStatus('')};$('mpclose').onclick=()=>{$('multi').hidden=true};$('mphost').onclick=()=>{if(!selW){$('multi').hidden=true;openWM();mpStatus('');return}mpCreate()};$('mpjoin').onclick=mpJoin;$('wmp').onclick=()=>{if(selW){$('wm').hidden=true;$('multi').hidden=false;mpStatus('') }};
 $('wback').addEventListener('click',()=>{$('multi').hidden=true});
-setInterval(()=>{if(!mpRole||!started||!mpReady||!mpSocket||mpSocket.readyState!==1)return;const now=Date.now();if(now-mpLastPos>100){mpLastPos=now;mpSend({t:'pos',p:[pl.x,pl.y,pl.z,pl.yaw]})}},100);
+let mpLastEntities=0,mpPickupPending=new Set();
+setInterval(()=>{if(!mpRole||!started||!mpReady||!mpSocket||mpSocket.readyState!==1)return;const now=Date.now();if(now-mpLastPos>80){mpLastPos=now;mpSend({t:'pos',p:[pl.x,pl.y,pl.z,pl.yaw]})}if(mpRole==='host'&&now-mpLastEntities>180){mpLastEntities=now;mpSend({t:'entities',data:mpEntitySnapshot()})}if(mpRole==='guest'){for(const d of DR){if(!mpPickupPending.has(d.uid)&&Math.hypot(pl.x-d.x,pl.z-d.z)<1.15&&d.t>.6&&fits(d.id)){mpPickupPending.add(d.uid);mpSend({t:'pickup-request',id:d.uid})}}}if(mpRemote&&mpRemote.userData.target)mpRemote.position.lerp(mpRemote.userData.target,.35)},50);
 addEventListener('beforeunload',()=>{if(mpSocket)mpSocket.close()});
 /* ===== FIN MULTIJUGADOR ===== */
 /* opciones */
